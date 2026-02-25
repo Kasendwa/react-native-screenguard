@@ -51,22 +51,7 @@ public class ScreenGuardModule implements LifecycleEventListener {
     @Override
     public void onHostResume() {
         Log.d("ScreenGuard", "onHostResume called, isInitialized=" + isInitialized);
-        if (isInitialized && mConfigs != null) {
-            boolean displayOverlayAndroid = !mConfigs.hasKey(ScreenGuardConstants.DISPLAY_SCREENGUARD_OVERLAY_ANDROID)
-                    || mConfigs.getBoolean(ScreenGuardConstants.DISPLAY_SCREENGUARD_OVERLAY_ANDROID);
-            boolean enableRecord = mConfigs.hasKey(ScreenGuardConstants.ENABLE_RECORD)
-                    && mConfigs.getBoolean(ScreenGuardConstants.ENABLE_RECORD);
-            boolean isOverlayActivated = ScreenGuardOverlay.getInstance().isActivated();
-
-            Log.d("ScreenGuard", "displayOverlayAndroid=" + displayOverlayAndroid
-                    + ", enableRecord=" + enableRecord
-                    + ", isActivated=" + isOverlayActivated);
-
-            if (displayOverlayAndroid && !enableRecord && isOverlayActivated) {
-                Log.d("ScreenGuard", "Calling showPendingOverlay");
-                ScreenGuardOverlay.getInstance().showPendingOverlay();
-            }
-        }
+        // Overlay show/hide is now driven by onWindowFocusChanged in ScreenGuardOverlay
     }
 
     @Override
@@ -274,25 +259,27 @@ public class ScreenGuardModule implements LifecycleEventListener {
         }
         mainActivityRef = new WeakReference<>(currentActivity);
 
-        currentActivity
-                .runOnUiThread(() -> currentActivity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE));
+        // No FLAG_SECURE — it prevents custom thumbnails in recents.
+        // The overlay is purely visual, driven by onWindowFocusChanged.
 
+        ReadableMap source = data.getMap(ScreenGuardConstants.SOURCE);
+        String uriImage = "";
+        if (source != null) {
+            uriImage = source.getString(ScreenGuardConstants.URI);
+        }
+        String backgroundColor = data.getString(ScreenGuardConstants.BACKGROUND_COLOR);
+        double width = data.getDouble(ScreenGuardConstants.WIDTH);
+        double height = data.getDouble(ScreenGuardConstants.HEIGHT);
+        int alignment = data.getInt(ScreenGuardConstants.ALIGNMENT);
+        int timeAfterResume = mConfigs != null && mConfigs.hasKey(ScreenGuardConstants.TIME_AFTER_RESUME)
+                ? mConfigs.getInt(ScreenGuardConstants.TIME_AFTER_RESUME)
+                : 1000;
+
+        final String finalUriImage = uriImage;
         currentActivity.runOnUiThread(() -> {
-            ReadableMap source = data.getMap(ScreenGuardConstants.SOURCE);
-            String uriImage = "";
-            if (source != null) {
-                uriImage = source.getString(ScreenGuardConstants.URI);
-            }
-            String backgroundColor = data.getString(ScreenGuardConstants.BACKGROUND_COLOR);
-            double width = data.getDouble(ScreenGuardConstants.WIDTH);
-            double height = data.getDouble(ScreenGuardConstants.HEIGHT);
-            int alignment = data.getInt(ScreenGuardConstants.ALIGNMENT);
-            int timeAfterResume = mConfigs != null && mConfigs.hasKey(ScreenGuardConstants.TIME_AFTER_RESUME)
-                    ? mConfigs.getInt(ScreenGuardConstants.TIME_AFTER_RESUME)
-                    : 1000;
-
-            ScreenGuardOverlay.getInstance().prepareImage(currentActivity, uriImage, width, height, alignment,
+            ScreenGuardOverlay.getInstance().prepareImage(currentActivity, finalUriImage, width, height, alignment,
                     backgroundColor, timeAfterResume);
+            ScreenGuardOverlay.getInstance().registerWindowFocusListener(currentActivity);
         });
         logAction(ScreenGuardConstants.ACTION_ACTIVATE_IMAGE, true);
     }

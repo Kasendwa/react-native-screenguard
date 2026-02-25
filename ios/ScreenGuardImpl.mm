@@ -129,10 +129,16 @@ NSString * const SCREEN_RECORDING_EVT = @"onScreenRecordingCaptured";
 - (void)handleAppWillResignActive {
     _isMultitasking = YES;
     [self applySecureState];
+    
+    BOOL displayOverlay = [_config[kSGConfigDisplayScreenGuardOverlay] boolValue];
+    if (displayOverlay && _textField != nil) {
+        [self showOverlay:YES];
+    }
 }
 
 - (void)handleAppDidBecomeActive {
     _isMultitasking = NO;
+    [self removeOverlay];
     [self applySecureState];
 }
 

@@ -5,12 +5,15 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 
 import com.bumptech.glide.Glide;
+import com.screenguard.helper.ScreenGuardImagePosition;
 
 import java.lang.ref.WeakReference;
 
@@ -44,6 +47,7 @@ public class ScreenGuardOverlay {
     private String pendingImageBgColor = "#000000";
     private int pendingTimeAfterResume = 1000;
     private boolean isActivated = false;
+    private ViewTreeObserver.OnWindowFocusChangeListener windowFocusListener = null;
 
     private static final int COLOR_TRANS = 0x00000000;
     private static final int OVERLAY_VIEW_ID = View.generateViewId();
@@ -79,9 +83,18 @@ public class ScreenGuardOverlay {
         ViewGroup decorView = getDecorView(activity);
         View existingOverlay = decorView.findViewById(OVERLAY_VIEW_ID);
         if (existingOverlay != null) {
-            overlayView = (FrameLayout) existingOverlay;
-            imageView = (ImageView) overlayView.getChildAt(0);
-            return;
+            if (existingOverlay instanceof FrameLayout) {
+                overlayView = (FrameLayout) existingOverlay;
+                View child = overlayView.getChildAt(0);
+                if (child instanceof ImageView) {
+                    imageView = (ImageView) child;
+                }
+            } else {
+                decorView.removeView(existingOverlay);
+            }
+            if (overlayView != null && imageView != null) {
+                return;
+            }
         }
 
         overlayView = new FrameLayout(activity);
@@ -154,7 +167,27 @@ public class ScreenGuardOverlay {
 
         activity.runOnUiThread(() -> {
             createOverlayView(activity);
-            overlayView.setVisibility(View.GONE);
+
+            overlayView.setBackgroundColor(Color.parseColor(backgroundColor));
+            overlayView.setElevation(1000f);
+
+            int gravity = ScreenGuardImagePosition.getEnumFromNumber(alignment).getGravity();
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    (int) Math.round(width),
+                    (int) Math.round(height));
+            params.gravity = gravity;
+            imageView.setLayoutParams(params);
+            imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            imageView.setVisibility(View.VISIBLE);
+
+            Glide.with(activity)
+                    .load(imageUrl)
+                    .override((int) Math.round(width), (int) Math.round(height))
+                    .fitCenter()
+                    .into(imageView);
+
+            overlayView.setVisibility(View.VISIBLE);
+            overlayView.setTranslationZ(-10000f);
         });
     }
 
@@ -264,6 +297,36 @@ public class ScreenGuardOverlay {
         });
     }
 
+    public void showOverlaySync() {
+        if (overlayView != null) {
+            overlayView.setTranslationZ(10000f);
+            Log.d("ScreenGuard", "showOverlaySync: translationZ = 10000f");
+        }
+    }
+
+    public void hideOverlaySync() {
+        if (overlayView != null) {
+            overlayView.setTranslationZ(-10000f);
+            Log.d("ScreenGuard", "hideOverlaySync: translationZ = -10000f");
+        }
+    }
+
+    public void registerWindowFocusListener(Activity activity) {
+        if (windowFocusListener != null) {
+            return;
+        }
+        View decorView = activity.getWindow().getDecorView();
+        windowFocusListener = (hasFocus) -> {
+            if (hasFocus) {
+                hideOverlaySync();
+            } else {
+                showOverlaySync();
+            }
+        };
+        decorView.getViewTreeObserver().addOnWindowFocusChangeListener(windowFocusListener);
+        Log.d("ScreenGuard", "registerWindowFocusListener: registered");
+    }
+
     public void hide() {
         Activity activity = activityRef != null ? activityRef.get() : null;
         if (activity == null)
@@ -295,15 +358,21 @@ public class ScreenGuardOverlay {
             activity.runOnUiThread(() -> {
                 try {
                     handler.removeCallbacksAndMessages(null);
+                    if (windowFocusListener != null) {
+                        View decorView = activity.getWindow().getDecorView();
+                        decorView.getViewTreeObserver().removeOnWindowFocusChangeListener(windowFocusListener);
+                        windowFocusListener = null;
+                    }
                     if (overlayView != null) {
-                        ViewGroup decorView = getDecorView(activity);
-                        decorView.removeView(overlayView);
+                        ViewGroup decorViewGroup = getDecorView(activity);
+                        decorViewGroup.removeView(overlayView);
                     }
                 } catch (Exception e) {
                     e.printStackTrace();
                 }
             });
         }
+        windowFocusListener = null;
         overlayView = null;
         imageView = null;
         activityRef = null;

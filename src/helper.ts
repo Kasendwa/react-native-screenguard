@@ -1,5 +1,5 @@
 import { Image, ImageSourcePropType } from 'react-native';
-import { ScreenGuardConstants } from '.';
+import { REGEX, BLACK_COLOR } from './constant';
 
 const resolveAssetSource = (defaultSource: ImageSourcePropType | any) => {
   if (!defaultSource) {
@@ -16,9 +16,9 @@ const resolveAssetSource = (defaultSource: ImageSourcePropType | any) => {
 const resolveColorString = (input: string): string => {
   const str = input.trim();
 
-  const match = str.match(ScreenGuardConstants.REGEX);
+  const match = str.match(REGEX);
   if (!match) {
-    return ScreenGuardConstants.BLACK_COLOR;
+    return BLACK_COLOR;
   }
 
   let hex = match[1];
